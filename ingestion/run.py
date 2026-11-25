@@ -8,6 +8,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import requests
+
 from ingestion import loader, meteo_client, parser, storage
 from ingestion.db_client import DBClient
 
@@ -42,9 +44,14 @@ def run_hourly(conn, client: DBClient) -> int:
             storage.upload_raw(
                 f"db/plan/date={now:%Y-%m-%d}/eva={st['eva']}/{now:%H%M%S}_h{local:%H}.xml.gz", raw)
             plan_rows += parser.parse_plan(raw, st["eva"], now)
-    raw_weather = meteo_client.fetch(sts)
-    storage.upload_raw(f"meteo/date={now:%Y-%m-%d}/{now:%H%M%S}.json.gz", raw_weather)
-    weather_rows = list(parser.parse_weather(raw_weather, [s["eva"] for s in sts], now))
+    # Weather must not cost us the timetable: each call re-reads the past 6 h, so the next hour fills the gap.
+    try:
+        raw_weather = meteo_client.fetch(sts)
+        storage.upload_raw(f"meteo/date={now:%Y-%m-%d}/{now:%H%M%S}.json.gz", raw_weather)
+        weather_rows = list(parser.parse_weather(raw_weather, [s["eva"] for s in sts], now))
+    except requests.RequestException as e:
+        print(f"::warning::weather skipped this hour: {e!r}")
+        weather_rows = []
     with conn.transaction():
         return (loader.insert(conn, loader.UPSERT_PLAN, plan_rows)
                 + loader.insert(conn, loader.UPSERT_WEATHER, weather_rows))

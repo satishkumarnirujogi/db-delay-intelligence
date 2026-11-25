@@ -17,9 +17,9 @@ sources:
       - name: stop_changes
       - name: weather_hourly
         config:
-          freshness:
+          freshness:  # each call re-reads the past 6 h, so up to 6 h of skipped hours self-heal
             warn_after: {count: 90, period: minute}
-            error_after: {count: 180, period: minute}
+            error_after: {count: 360, period: minute}
 
   - name: ops
     schema: ops
