@@ -11,3 +11,4 @@ logs/
 powerbi/**/.pbi/localSettings.json
 powerbi/**/.pbi/cache.abf
 transform/.user.yml
+.streamlit/secrets.toml

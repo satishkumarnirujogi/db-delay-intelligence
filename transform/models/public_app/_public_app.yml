@@ -1,0 +1,21 @@
+version: 2
+
+# Read-only views for the public Streamlit app. Only app_reader reads them (sql/060_app_reader.sql).
+models:
+  - name: app_stations
+    description: Station list (EVA, name, coordinates).
+    columns:
+      - name: eva
+        data_tests: [unique, not_null]
+  - name: app_station_hour
+    description: Departures per station x hour x category; history from agg_station_hour, last 2 days live.
+  - name: app_departures_today
+    description: Today's departures with live status, Berlin time.
+  - name: app_upcoming_predictions
+    description: Next 2 hours of departures with the latest model prediction.
+  - name: app_model_runs
+    description: Model training history vs. baselines.
+  - name: app_prediction_eval
+    description: Daily live accuracy of logged predictions.
+  - name: app_pipeline
+    description: Pipeline runs of the last 48 hours, without error text.

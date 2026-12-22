@@ -1,0 +1,10 @@
+# Only the accent is fixed, so the app follows the visitor's light/dark setting.
+[theme]
+primaryColor = "#0E7C7B"
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[browser]
+gatherUsageStats = false

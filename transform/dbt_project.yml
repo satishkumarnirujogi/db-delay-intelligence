@@ -20,6 +20,10 @@ models:
     marts:
       +materialized: table
       +schema: marts
+    public_app:              # read-only views for the public Streamlit app (see sql/060_app_reader.sql)
+      +materialized: view
+      +schema: public_app
+      +tags: ["daily"]
 
 seeds:
   db_delay:
