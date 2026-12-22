@@ -52,4 +52,4 @@ jobs:
         run: pytest -q
 
       - name: Live tracking (feed reader, train matching)
-        run: node --test webexport/tests/track.test.mjs
+        run: node --test webexport/tests/track.test.mjs webexport/tests/chart.test.mjs webexport/tests/verdict.test.mjs webexport/tests/alerts.test.mjs

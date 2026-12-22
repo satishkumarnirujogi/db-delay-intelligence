@@ -64,6 +64,31 @@ h1:focus {outline: none;}
 .now .small {margin-top: 6px;}
 .stale {padding: 10px 20px; background: #fff1d6; color: #5d3a00; font-size: 15px;}
 
+/* the answer in one sentence, before the numbers */
+.verdict {display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--soft); font-weight: 400;}
+.verdict .dot {width: 12px; height: 12px; margin-top: 7px;}
+.verdict .head {font: 600 19px/1.35 var(--sans) !important; text-wrap: balance;}
+.verdict p + p {font: 400 15px/1.45 var(--sans); margin-top: 3px; color: var(--muted);}
+.livehead {padding-top: 18px;} .livehead + .where {padding-top: 12px;}
+.numbers {margin-top: 12px; font-size: 15px; color: var(--muted);}
+.trend {margin-top: 16px; font-weight: 500;}
+#list > .pad > .verdict {margin-bottom: 14px;}
+.change output {display: block; margin: 8px 0;} .change .verdict {background: var(--bg);}
+
+.alertform {display: grid; gap: 14px; padding-block: 16px 20px; background: var(--soft); border-bottom: 1px solid var(--line);}
+.alertform label {display: grid; gap: 4px; font-weight: 500; font-size: 15px;} .alertform label[hidden] {display: none;}
+.alertform select, .alertform input {width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 16px; font-weight: 400;}
+.alertform .problem {color: var(--bad); font-weight: 500;} .alertform .problem:empty {display: none;}
+.main {display: block; width: 100%; min-height: 48px; padding: 10px 16px; border-radius: 8px; background: var(--sign); color: #fff; font-weight: 600; text-align: center;} .main:disabled {opacity: .6;}
+#install .main, .pad > .main {margin-top: 12px;}
+.alertrow {grid-template-columns: 1fr auto;} .alertrow > a {grid-column: 1; color: inherit;} .alertrow > span {grid-column: 1;} .alertrow > button {grid-column: 2; grid-row: 1 / span 2; min-height: 44px;}
+.alerts h2:focus {outline: none;}
+.bar .bell {background: #fff; color: #1c2f8a; font-weight: 600; margin-right: 4px;} .bar .bell:hover {background: #e6eaf8;}
+.alertsearch {padding-block: 18px 4px;} .alertsearch label {font-weight: 600;} .alertsearch .search {margin-top: 8px; border: 1px solid var(--line);}
+.picked {padding-top: 18px;}
+.chips a {display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 18px; font-size: 15px; color: inherit; text-decoration: none;} .chips a:hover {background: var(--soft);}
+.what {margin: 0; padding-left: 38px;} .what li {padding: 5px 0;}
+
 section.block {padding-top: 20px;}
 .block > h2 {font: 600 17px/1.3 var(--sans); padding: 0 20px 6px;}
 .row {display: grid; align-items: center; gap: 2px 12px; width: 100%; padding: 11px 20px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line);}
@@ -118,15 +143,35 @@ section.block {padding-top: 20px;}
 .line li.here::before {box-shadow: 0 0 0 5px color-mix(in srgb, var(--link) 25%, transparent);}
 .line li.moving::after {background: linear-gradient(var(--link) calc(var(--way) * 100%), var(--line) 0) !important;}
 .line li.past::before {background: var(--link);} .line li.past::after {background: var(--link) !important;}
-.days {display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin: 14px 0 6px;}
-.days i {height: 28px; border-radius: 2px; background: var(--line);}
+.pick {margin: 14px 0 6px; cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none;}
+.days {display: grid; grid-template-columns: repeat(30, 1fr); margin-inline: -1px;}
+.days .on {outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1;}
+#curve {min-height: 170px; margin-top: 6px; overflow: hidden;}
+.curve {display: block;}
+.curve text {font: 400 12px/1 var(--sans); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px;}
+.curve .grid {stroke: var(--line);}
+.curve .stroke {fill: none; stroke: var(--link); stroke-width: 2; stroke-linecap: round;} .curve .dash {stroke-dasharray: 2 5;}
+.curve .area {fill: var(--link); opacity: .08;}
+.curve circle {stroke: var(--bg); stroke-width: 1.5;}
+.curve .p-ok {fill: var(--ok-dot);} .curve .p-late {fill: var(--late-dot);} .curve .p-bad {fill: var(--bad-dot);}
+.curve .off {stroke: var(--bad-dot); stroke-width: 2; fill: none;}
+.curve .cross {stroke: var(--ink); opacity: .45;} .curve .ring {fill: none; stroke: var(--ink); stroke-width: 2;}
+.dayhead {display: flex; align-items: center; justify-content: space-between; margin-top: 16px;}
+.dayhead h3 {margin: 0; font: 600 17px/1.3 var(--sans); text-align: center;}
+.dayhead button {width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 8px; text-align: center; font-size: 22px; line-height: 1;}
+.dayhead button:disabled {opacity: .35; cursor: default;}
+.daylist {list-style: none; margin: 6px 0 0; padding: 0;}
+.daylist li {display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line);}
+.daylist .on .dest {font-weight: 600;}
+.alldays {margin-top: 12px;} .alldays summary {cursor: pointer; color: var(--link); padding-block: 8px;}
+.alldays td:last-child {font-weight: 600;}
+.days i {height: 28px; margin-inline: 1px; border-radius: 2px; background: var(--line);}
 .days .d-ok {background: var(--ok-dot);} .days .d-late {background: var(--late-dot);} .days .d-bad {background: var(--bad-dot);}
 .days .d-x {background: repeating-linear-gradient(45deg, var(--bad-dot) 0 3px, transparent 3px 6px);}
 .key {display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--muted);}
 .key i {display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px;}
 input[type=range] {width: 100%; accent-color: var(--sign); height: 32px; margin: 0;}
 .change {background: var(--soft); padding: 16px 20px; margin-top: 22px;}
-.change output {font: 600 26px/1.2 var(--cond);}
 table {border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums;}
 th, td {text-align: right; padding: 7px 0; border-bottom: 1px solid var(--line); font-weight: 400;}
 th:first-child, td:first-child {text-align: left;} th {color: var(--muted); font-size: 14px;}
