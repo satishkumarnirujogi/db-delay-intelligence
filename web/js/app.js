@@ -111,6 +111,34 @@ function nearMe() {
   }, () => toast(t("geoNo")), { timeout: 8000, maximumAge: 600000 });
 }
 
+// ---------- what can I do here? Real examples for new visitors ----------
+let riding = null, known = null, looking = null;
+const moving = (x) => x.run && whereIs(x.run, now())?.from;
+function examples(redraw) {
+  if (!live) return;
+  if (!riding || !live.trips.some((x) => x.key === riding.key && moving(x))) riding = live.trips.find((x) => moving(x) && !x.cut) || null;
+  looking ??= (async () => { // a train with enough arrivals for the connection check
+    for (const x of live.trips.filter(moving).slice(0, 8)) {
+      const h = await loadTrain(x.key), at = h && mostSeen(h);
+      if (at && h.s[at].h.filter((r) => r[1] !== "x" && r[1] !== null).length >= 5) { known = { key: x.key, label: x.label }; return redraw(); }
+    }
+  })().catch(() => { looking = null; });
+}
+function useCases(closable) {
+  const row = (attrs, tag, a, b) => `<${tag} class="row use" ${attrs}><span><span class="dest">${esc(t(a))}</span><br><span class="small muted">${esc(b)}</span></span><span aria-hidden="true">→</span></${tag}>`;
+  const link = (x, part) => `href="#/train/${encodeURIComponent(x.key)}${part}"`;
+  return `<section class="block"><h2 class="usehead">${esc(t("useH"))}${closable ? `<button class="text" data-hide>${esc(t("hide"))}</button>` : ""}</h2>
+    ${row("data-find", "button", "u1", t("u1x"))}
+    ${known ? row(link(known, "/change"), "a", "u2", t("u2x", { t: known.label })) : ""}
+    ${riding ? row(link(riding, ""), "a", "u3", t("u3x", { t: riding.label })) : ""}
+    ${row('href="#/station/8000105/times"', "a", "u4", t("u4x"))}
+    ${known ? row(link(known, "/history"), "a", "u5", t("u5x", { t: known.label })) : ""}</section>`;
+}
+panel.addEventListener("click", (e) => {
+  if (e.target.closest("[data-hide]")) { store.set("noTips", true); refresh(); $("h1").focus(); }
+  if (e.target.closest("[data-find]")) { if ($("#q")) $("#q").focus(); else { go("#/"); addEventListener("hashchange", () => $("#q")?.focus(), { once: true }); } }
+});
+
 // ---------- opening page ----------
 function home() {
   panel.innerHTML = `<header class="sign"><div class="bar"><span class="brand">Zugpuls</span><span class="grow"></span><a href="#/about">${esc(t("about"))}</a><button data-lang lang="${lang === "de" ? "en" : "de"}">${esc(t("other"))}</button></div>
@@ -125,6 +153,8 @@ function home() {
   function draw() {
     const body = $("#body");
     if (!live) { if (failedLoad) body.innerHTML = problem(t("loadErr")); return; }
+    const tips = !store.get("noTips", false) && !saved().length;
+    if (tips) examples(() => refresh === draw && draw());
     const all = hourRate(STATIONS.map((s) => s.eva)), { wd, h } = berlinNow();
     let compare = "";
     if (usual && all.p !== null) {
@@ -145,6 +175,7 @@ function home() {
     const list = STATIONS.map((s) => ({ s, r: hourRate([s.eva]) })).sort((a, b) => (a.r.p ?? 101) - (b.r.p ?? 101));
     body.innerHTML = `<div class="now pad"><p>${esc(all.p === null ? t("noDep") : t("nowOk", { p: all.p }))} ${esc(compare)}</p><p class="small muted">${esc(t("updated", { ago: ageMin() < 1 ? t("ago0") : t("ago", { m: ageMin() }) }))}</p></div>
       ${mine ? `<section class="block"><h2>${esc(t("mine"))}</h2>${mine}</section>` : ""}
+      ${tips ? useCases(true) : ""}
       ${worst.length ? `<section class="block"><h2>${esc(t("biggest"))}</h2>${worst.map((d) => depRow(d, { from: true })).join("")}</section>` : ""}
       <section class="block"><h2>${esc(t("stations"))}</h2>${list.map(({ s, r }) => `<a class="row station" href="#/station/${s.eva}"><span><span class="dest">${esc(s.name)}</span><br><span class="small muted">${esc(r.p === null ? t("noDep") : t("avg", { m: r.avg.toFixed(0) }))}</span></span><i class="dot dot-${rateGrade(r.p)}"></i><span class="pct num ${rateGrade(r.p)}">${r.p === null ? "–" : r.p + "%"}</span></a>`).join("")}</section>`;
   }
@@ -236,9 +267,10 @@ function whereText({ start, at, from, to, end }) {
   const c = at || to || end, m = late(c), age = Math.max(0, Math.round(now() - live.tracked));
   return `<div class="where" aria-live="polite"><p class="lead">${esc(head)}${start || !c.rt ? "" : ` <span class="${grade(m)}">${esc(m >= 1 ? t("minLate", { m }) : t("ontime"))}</span>`}</p>${sub ? `<p>${esc(sub)}</p>` : ""}<p class="small muted"><i class="pulse"></i>${esc(t("wLive", { ago: age < 90 ? t("agoS", { s: age }) : t("ago", { m: Math.round(age / 60) }) }))}</p></div>`;
 }
+const mostSeen = (hist) => Object.keys(hist.s).filter((e) => hist.s[e].h.length >= 3).reduce((a, b) => (a && hist.s[a].h.length >= hist.s[b].h.length ? a : b), null);
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 
-function train(key) {
+function train(key, part) {
   const v = visit;
   let hist, at = null, minutes = 15, shown, earlier = false;
   const fallback = key.replace("-", " ");
@@ -276,7 +308,7 @@ function train(key) {
     if (!hist) { box.innerHTML = `<p class="pad muted" style="padding-top:20px">${esc(t("noHist"))}</p>`; return; }
     const evas = Object.keys(hist.s).filter((e) => hist.s[e].h.length >= 3);
     if (!evas.length) { box.innerHTML = `<p class="pad muted" style="padding-top:20px">${esc(t("noHist"))}</p>`; return; }
-    at ??= evas.reduce((a, b) => (hist.s[b].h.length > hist.s[a].h.length ? b : a));
+    at ??= mostSeen(hist);
     const s = hist.s[at], arriving = s.h.some((r) => r[1] !== "x" && r[1] !== null), col = arriving ? 1 : 2;
     const ran = s.h.filter((r) => r[1] !== "x" && r[col] !== null), x = s.h.filter((r) => r[1] === "x").length;
     const sorted = ran.map((r) => r[col]).sort((a, b) => a - b), ok = sorted.filter((m) => m < 6).length;
@@ -302,15 +334,17 @@ function train(key) {
     }
   };
   refresh = drawRun; drawRun();
-  loadTrain(key).then((h) => { if (v !== visit) return; hist = h; drawHist(); drawRun(); }).catch(() => { if (v === visit) $("#hist").innerHTML = problem(t("loadErr")); });
+  loadTrain(key).then((h) => { if (v !== visit) return; hist = h; drawHist(); drawRun(); if (part) (part === "change" && $(".change") || $("#hist")).scrollIntoView(); }).catch(() => { if (v === visit) $("#hist").innerHTML = problem(t("loadErr")); });
 }
 
 // ---------- how it works ----------
 function about() {
   const v = visit;
-  panel.innerHTML = `${sign(t("about"))}<div class="pad prose"><h2>${esc(t("a1h"))}</h2><p>${esc(t("a1"))}</p><h2>${esc(t("a2h"))}</h2><p>${esc(t("a2"))}</p><div id="cal" style="margin-top:12px"></div>
+  panel.innerHTML = `${sign(t("about"))}<div id="use"></div><div class="pad prose"><h2>${esc(t("a1h"))}</h2><p>${esc(t("a1"))}</p><h2>${esc(t("a2h"))}</h2><p>${esc(t("a2"))}</p><div id="cal" style="margin-top:12px"></div>
     <h2>${esc(t("a3h"))}</h2><p>${esc(t("a3"))}</p><h2>${esc(t("a4h"))}</h2><p>${esc(t("a4"))}</p></div>`;
-  bindSign(); refresh = () => {};
+  bindSign();
+  const draw = () => { examples(() => v === visit && draw()); $("#use").innerHTML = useCases(false); };
+  refresh = draw; draw();
   loadStations().then((d) => { if (v === visit) $("#cal").innerHTML = `<table><thead><tr><th>${esc(t("aSaid"))}</th><th>${esc(t("aHap"))}</th><th>${esc(t("aN"))}</th></tr></thead><tbody>${d.cal.map(([a, b, n]) => `<tr><td>${a}%</td><td>${b}%</td><td>${n.toLocaleString(lang === "de" ? "de-DE" : "en-GB")}</td></tr>`).join("")}</tbody></table>`; }).catch(() => {});
   showAll();
 }
@@ -323,7 +357,7 @@ function route() {
   try { arg = decodeURIComponent(id); } catch { /* broken link: use as is */ }
   if (page === "station") station(+arg, tab === "times");
   else if (page === "to" && arg) to(arg);
-  else if (page === "train" && arg) train(arg);
+  else if (page === "train" && arg) train(arg, tab);
   else if (page === "about") about();
   else home();
   stale();
