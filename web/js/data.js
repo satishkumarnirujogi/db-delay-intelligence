@@ -79,14 +79,54 @@ export function berlinNow() {
   return { wd: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(p.weekday) + 1, h: +p.hour };
 }
 
-// The legs a train travels between tracked stations: [from, to, leaves, arrives, minutes late]
+// The legs a train travels between tracked stations: [from, to, leaves, arrives, minutes late, stops in between]
 export function legs(trip) {
   const run = trip.stops.filter((s) => !s.canc), out = [];
   for (let i = 0; i < run.length - 1; i++) {
     const a = run[i], b = run[i + 1], arr = b.aa || b.ad;
-    if (a.ad && arr > a.ad) out.push([a.eva, b.eva, a.ad, arr, a.rt ? Math.round((a.ad - a.pd) / 60) : null]);
+    if (a.ad && arr > a.ad) out.push([a.eva, b.eva, a.ad, arr, a.rt ? Math.round((a.ad - a.pd) / 60) : null, between(a, b.eva)]);
   }
   const last = run.at(-1);
-  if (trip.next && last === trip.stops.at(-1) && last?.ad) out.push([last.eva, trip.next[0], last.ad, trip.next[1], last.rt ? Math.round((last.ad - last.pd) / 60) : null]);
+  if (trip.next && last === trip.stops.at(-1) && last?.ad) out.push([last.eva, trip.next[0], last.ad, trip.next[1], last.rt ? Math.round((last.ad - last.pd) / 60) : null, between(last, trip.next[0])]);
   return out;
+}
+
+function between(stop, eva) {
+  const name = norm(byEva.get(eva).name), i = stop.onward.findIndex((x) => norm(x).startsWith(name));
+  return i < 0 ? [] : stop.onward.slice(0, i);
+}
+
+// ---- real tracks (webexport/build_rails.py) ----
+let rails = null;
+export async function loadRails() {
+  const r = await fetch("rails.json");
+  if (!r.ok) throw new Error(`rails.json: ${r.status}`);
+  const d = await r.json();
+  const decode = (v) => { const pts = []; let x = 0, y = 0; for (let i = 0; i < v.length; i += 2) pts.push([(x += v[i]) / 1e4, (y += v[i + 1]) / 1e4]); return pts; };
+  rails = { pairs: d.pairs, paths: d.paths.map((v) => measured(decode(v))), net: d.net.map(decode) };
+  return rails;
+}
+function measured(pts) { // distance from the start at every point, so a train can be placed along the line
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i], [u, v] = pts[i - 1];
+    at.push(at[i - 1] + Math.hypot((x - u) * Math.cos((y * Math.PI) / 180), y - v));
+  }
+  return { pts, at };
+}
+// A pair of cities can have several lines: take the one that shares the most stops with this train.
+export function trackFor(a, b, stops) {
+  const flip = a > b, options = rails?.pairs[flip ? `${b}-${a}` : `${a}-${b}`];
+  const A = byEva.get(a), B = byEva.get(b);
+  if (!options) return { ...measured([[A.lon, A.lat], [B.lon, B.lat]]), flip: false };
+  const score = ([, ...names]) => stops.filter((s) => names.includes(s)).length;
+  const best = options.reduce((x, y) => (score(y) > score(x) ? y : x));
+  return { ...rails.paths[best[0]], flip };
+}
+export function pointAt({ pts, at, flip }, share) {
+  const d = (flip ? 1 - share : share) * at.at(-1);
+  let lo = 0, hi = at.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (at[m] <= d) lo = m; else hi = m; }
+  const f = at[hi] > at[lo] ? (d - at[lo]) / (at[hi] - at[lo]) : 0;
+  return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f];
 }

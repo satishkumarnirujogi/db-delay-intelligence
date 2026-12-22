@@ -4,7 +4,7 @@ How punctual are Deutsche Bahn departures, and can the next delay be predicted?
 A live pipeline collects departures at 15 major German stations every 10 minutes, models them in
 PostgreSQL with dbt, predicts delays with LightGBM, and publishes the results on a public dashboard.
 
-**Website:** https://satishkumarnirujogi.github.io/db-delay-intelligence/ (is my train late? Live map, delay risk, best times to travel)
+**Website:** https://zugpuls.vercel.app (is my train late? Live map, delay risk, best times to travel)
 
 [![pipeline](https://github.com/satishkumarnirujogi/db-delay-intelligence/actions/workflows/pipeline.yml/badge.svg)](https://github.com/satishkumarnirujogi/db-delay-intelligence/actions/workflows/pipeline.yml)
 [![ci](https://github.com/satishkumarnirujogi/db-delay-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/satishkumarnirujogi/db-delay-intelligence/actions/workflows/ci.yml)
@@ -15,7 +15,7 @@ PostgreSQL with dbt, predicts delays with LightGBM, and publishes the results on
 DB Timetables API ─┐                        ┌─ dbt: staging → intermediate → marts ─┬─ Power BI
 Open-Meteo ────────┴─ GitHub Actions (10 min) ─ Supabase Postgres ─────────────────┼─ LightGBM scoring (ml)
                                                                                    ├─ public_app views → Streamlit dashboard
-                                                                                   └─ JSON files → website (GitHub Pages)
+                                                                                   └─ JSON files → Zugpuls website (Vercel)
 ```
 
 | Part | What it does | Where |
@@ -26,7 +26,7 @@ Open-Meteo ────────┴─ GitHub Actions (10 min) ─ Supabase P
 | Website | Static map-first site in English and German; reads JSON files the pipeline writes to a public bucket, so it needs no database access | `web/`, `webexport/` |
 | Dashboard | Streamlit app reading read-only views through a login that can see nothing else | `app/`, `transform/models/public_app/` |
 
-Runs entirely on free tiers (GitHub Actions and Pages, Supabase, Streamlit Community Cloud).
+Runs entirely on free tiers (GitHub Actions, Supabase, Vercel, Streamlit Community Cloud).
 
 ## Run it locally
 
@@ -64,5 +64,6 @@ The dashboard reads `APP_PG_*` from `.env` locally, or a `[db]` table in Streaml
 ## Licence and attribution
 
 Code: [MIT](LICENSE). Timetable data: Deutsche Bahn Timetables API, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-Map: [OpenFreeMap](https://openfreemap.org/), © OpenMapTiles, data from OpenStreetMap.
+Map: [OpenFreeMap](https://openfreemap.org/), © OpenMapTiles, data from OpenStreetMap. `web/rails.json` is derived from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) tracks and [Trainline](https://github.com/trainline-eu/stations) station positions, available under the ODbL.
 Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Not affiliated with Deutsche Bahn.

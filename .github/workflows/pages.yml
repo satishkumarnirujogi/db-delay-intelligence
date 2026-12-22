@@ -1,10 +1,10 @@
 name: pages
 
-# Publishes web/ to GitHub Pages. The site's data comes from Supabase Storage, so new data needs no deploy.
+# The site itself is on Vercel (root directory web/). GitHub Pages only forwards the old address there.
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["redirect/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,6 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: redirect
       - id: deployment
         uses: actions/deploy-pages@v4

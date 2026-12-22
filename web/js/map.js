@@ -1,5 +1,5 @@
 /* global maplibregl */
-import { STATIONS, byEva, grade, hourRate, legs, live, now, rateGrade } from "./data.js";
+import { STATIONS, byEva, grade, hourRate, legs, live, loadRails, now, pointAt, rateGrade, trackFor } from "./data.js";
 import { esc, t } from "./i18n.js";
 
 const GERMANY = [[5.9, 47.6], [14.6, 54.1]];
@@ -10,7 +10,7 @@ const BERLIN = STATIONS.filter((s) => s.city === "Berlin");
 // Köln and Düsseldorf are 35 km apart: hang their labels away from each other.
 const ANCHOR = { 8000207: "top", 8000085: "bottom", 8011102: "bottom", 8011113: "top", 8010255: "left", 8010404: "right", 8010205: "right", 8010085: "left" };
 
-let map, go, ready = false, segs = [], pins = [], berlinPin, offset = 0, playing = false, selected = null, picked = null, last = 0, tip;
+let map, go, rails = null, ready = false, segs = [], pins = [], berlinPin, offset = 0, playing = false, selected = null, picked = null, last = 0, tip;
 const wide = () => innerWidth > 820;
 const pad = () => (wide() ? { top: 70, bottom: 165, left: 60, right: 60 } : { top: 34, bottom: 74, left: 40, right: 40 });
 const colour = (l) => (l === null ? "#8a91a3" : { ok: "#1f9d6b", late: "#e08a00", bad: "#d8382e" }[grade(l)]);
@@ -50,6 +50,7 @@ export function initMap(navigate) {
   });
   cluster();
   requestAnimationFrame(frame);
+  loadRails().then((r) => { rails = r; drawRails(); if (live) refreshMap(); drawRoute(); }).catch(() => {}); // without it: straight lines
 }
 
 function failed() {
@@ -78,9 +79,18 @@ function layers() {
   const ours = [...new Set(STATIONS.map((x) => x.city)), "Frankfurt am Main"];
   for (const l of map.getStyle().layers) if (l["source-layer"] === "place" && l.type === "symbol" && /city|town/.test(l.id)) map.setFilter(l.id, ["all", l.filter ?? true, ["!", ["in", ["get", "name"], ["literal", ours]]]]);
   const empty = { type: "FeatureCollection", features: [] };
+  // A rail map: roads only appear once you're close enough to look for the station entrance.
+  for (const l of map.getStyle().layers) if (l["source-layer"] === "transportation" && !/rail/.test(l.id)) map.setLayerZoomRange(l.id, Math.max(11, l.minzoom ?? 0), l.maxzoom ?? 24);
+  const under = map.getStyle().layers.find((l) => l.type === "symbol")?.id; // tracks go below place names
+  const ink = dark.matches ? "#a3b0f2" : "#5a6bb0";
+  map.addSource("net", { type: "geojson", data: empty });
+  map.addSource("lines", { type: "geojson", data: empty });
+  const thick = (a, b) => ["interpolate", ["linear"], ["zoom"], 4, a, 10, b];
+  map.addLayer({ id: "net", type: "line", source: "net", paint: { "line-color": ink, "line-opacity": 0.45, "line-width": thick(0.6, 1.8) } }, under);
+  map.addLayer({ id: "lines", type: "line", source: "lines", layout: { "line-join": "round" }, paint: { "line-color": ink, "line-opacity": 0.85, "line-width": thick(1.3, 2.6) } }, under);
   map.addSource("route", { type: "geojson", data: empty });
   map.addSource("trains", { type: "geojson", data: empty });
-  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round" }, paint: { "line-color": dark.matches ? "#a9b8ff" : "#1c2f8a", "line-width": 4 } });
+  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": dark.matches ? "#a9b8ff" : "#1c2f8a", "line-width": 4 } });
   map.addLayer({
     id: "trains", type: "circle", source: "trains",
     paint: {
@@ -90,12 +100,13 @@ function layers() {
     },
   });
   ready = true;
+  drawRails();
   drawRoute();
   draw();
 }
 
 export function refreshMap() { // new live data
-  segs = live.trips.flatMap((trip) => legs(trip).map((leg) => ({ trip, leg })));
+  segs = live.trips.flatMap((trip) => legs(trip).map((leg) => ({ trip, leg, track: trackFor(leg[0], leg[1], leg[5]) })));
   if (!map) return;
   const paint = (p, evas) => {
     const r = hourRate(evas);
@@ -110,16 +121,19 @@ export function refreshMap() { // new live data
   draw();
 }
 
-const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
+function drawRails() {
+  if (!ready || !rails) return;
+  map.getSource("net")?.setData(shape("MultiLineString", rails.net));
+  map.getSource("lines")?.setData(shape("MultiLineString", rails.paths.map((p) => p.pts)));
+}
 function draw() {
   if (!ready) return;
   const at = now() + offset, features = [];
-  for (const { trip, leg: [a, b, dep, arr, late] } of segs) {
+  for (const { trip, track, leg: [, , dep, arr, late] } of segs) {
     if (at < dep || at > arr) continue;
-    const A = byEva.get(a), B = byEva.get(b), f = (at - dep) / (arr - dep);
-    const y = mercY(A.lat) + (mercY(B.lat) - mercY(A.lat)) * f;
     features.push({
-      type: "Feature", geometry: { type: "Point", coordinates: [A.lon + (B.lon - A.lon) * f, (Math.atan(Math.exp(y)) * 360) / Math.PI - 90] },
+      type: "Feature", geometry: { type: "Point", coordinates: pointAt(track, (at - dep) / (arr - dep)) },
       properties: { key: trip.key, label: trip.label, dest: trip.stops.findLast((s) => s.onward.length)?.onward.at(-1) || "", late: late ?? "", colour: colour(late), on: trip === selected, dim: !!selected && trip !== selected },
     });
   }
@@ -129,7 +143,7 @@ function draw() {
 function drawRoute() {
   if (!ready) return;
   const ls = selected ? legs(selected) : [];
-  map.getSource("route")?.setData({ type: "FeatureCollection", features: ls.map(([a, b]) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [a, b].map((e) => [byEva.get(e).lon, byEva.get(e).lat]) } })) });
+  map.getSource("route")?.setData({ type: "FeatureCollection", features: ls.map(([a, b, , , , stops]) => shape("LineString", trackFor(a, b, stops).pts)) });
 }
 
 let drawn = 0;

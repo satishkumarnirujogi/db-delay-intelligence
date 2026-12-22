@@ -29,7 +29,7 @@ const EN = {
   a1h: "What you're looking at", a1: "Every 10 minutes this site reads the live timetable of 15 large stations: five in Berlin, plus Hamburg, Hannover, Leipzig, Dresden, Frankfurt, Köln, Düsseldorf, München, Nürnberg and Stuttgart. On time means less than 6 minutes late, the same limit Deutsche Bahn uses.",
   a2h: "Can you trust the percentages?", a2: "The chance of a late departure comes from a model trained on past trains. Here is what it said about half an hour or more ahead, and what then happened, over the last 14 days:",
   aSaid: "We said", aHap: "Were late", aN: "Trains", a3h: "What it can't do",
-  a3: "It only knows direct trains at these 15 stations, about two hours ahead. Dots on the map are estimates on straight lines between stations, not GPS. Days without data were missed by our collector and can't be recovered. For tickets and platform changes, always check DB.",
+  a3: "It only knows direct trains at these 15 stations, about two hours ahead. Trains on the map follow the real tracks, but where they are along the line is estimated from their departure and arrival times, not GPS. Days without data were missed by our collector and can't be recovered. For tickets and platform changes, always check DB.",
   a4h: "Sources", a4: "Timetable data: Deutsche Bahn Timetables API (CC BY 4.0). Weather: Open-Meteo. Map: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap. This is an independent project, not affiliated with Deutsche Bahn. Saved trains stay in your browser; the map tiles load from openfreemap.org.",
   days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], d2: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
@@ -64,7 +64,7 @@ const DE = {
   a1h: "Was du hier siehst", a1: "Alle 10 Minuten liest diese Seite den Live-Fahrplan von 15 großen Bahnhöfen: fünf in Berlin, dazu Hamburg, Hannover, Leipzig, Dresden, Frankfurt, Köln, Düsseldorf, München, Nürnberg und Stuttgart. Pünktlich heißt: weniger als 6 Minuten Verspätung, wie bei der Deutschen Bahn.",
   a2h: "Stimmen die Prozentwerte?", a2: "Das Verspätungsrisiko kommt aus einem Modell, das aus früheren Fahrten gelernt hat. So lagen seine Vorhersagen (etwa eine halbe Stunde oder mehr im Voraus) in den letzten 14 Tagen:",
   aSaid: "Vorhersage", aHap: "Verspätet", aN: "Züge", a3h: "Was die Seite nicht kann",
-  a3: "Sie kennt nur direkte Züge an diesen 15 Bahnhöfen, etwa zwei Stunden im Voraus. Die Punkte auf der Karte sind geschätzt, auf geraden Linien zwischen Bahnhöfen, kein GPS. Tage ohne Daten hat unsere Sammlung verpasst; sie lassen sich nicht nachholen. Für Tickets und Gleiswechsel gilt immer die Auskunft der DB.",
+  a3: "Sie kennt nur direkte Züge an diesen 15 Bahnhöfen, etwa zwei Stunden im Voraus. Die Züge auf der Karte folgen den echten Gleisen. Wo sie gerade sind, ist aus Abfahrt und Ankunft geschätzt, kein GPS. Tage ohne Daten hat unsere Sammlung verpasst; sie lassen sich nicht nachholen. Für Tickets und Gleiswechsel gilt immer die Auskunft der DB.",
   a4h: "Quellen", a4: "Fahrplandaten: Deutsche Bahn Timetables API (CC BY 4.0). Wetter: Open-Meteo. Karte: OpenFreeMap, © OpenMapTiles, Daten von OpenStreetMap. Unabhängiges Projekt, nicht mit der Deutschen Bahn verbunden. Gemerkte Züge bleiben in deinem Browser; die Kartenkacheln kommen von openfreemap.org.",
   days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"], d2: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
 };
