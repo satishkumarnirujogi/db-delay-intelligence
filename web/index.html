@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is my train late?</title>
+<meta name="description" content="Live departures, delay risk and 30 days of punctuality for trains at 15 major German stations.">
+<meta name="theme-color" content="#1c2f8a">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231c2f8a'/><path d='M16 7v9l6 4' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round'/></svg>">
+<link rel="preload" href="vendor/barlow-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="panel" tabindex="-1" aria-live="off"></main>
+<section id="mapwrap" aria-label="Map">
+  <div id="map"></div>
+  <div id="player"></div>
+</section>
+<div id="toast" role="status"></div>
+<script src="vendor/maplibre-gl.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

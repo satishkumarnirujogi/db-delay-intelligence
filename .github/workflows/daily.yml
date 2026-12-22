@@ -40,3 +40,6 @@ jobs:
 
       - name: Export Parquet, trim old rows and raw files, log usage
         run: python -m ml.housekeeping
+
+      - name: Update the website history
+        run: python -m webexport.export daily

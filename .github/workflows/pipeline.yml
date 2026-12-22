@@ -57,3 +57,7 @@ jobs:
 
       - name: Anomaly alerts (silent until 3 weeks of history exist)
         run: python -m ml.anomalies
+
+      # last on purpose: if this fails, everything above is already saved
+      - name: Update the website data
+        run: python -m webexport.export live

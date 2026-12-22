@@ -13,10 +13,12 @@ def _base_and_headers() -> tuple[str, dict]:
     return f"{u.scheme}://{u.netloc}/storage/v1", {"apikey": key, "Authorization": f"Bearer {key}"}
 
 
-def upload(path: str, data: bytes, content_type: str, bucket: str = "bronze") -> None:
+def upload(path: str, data: bytes, content_type: str, bucket: str = "bronze",
+           max_age: int | None = None) -> None:
     base, headers = _base_and_headers()
+    cache = {} if max_age is None else {"Cache-Control": f"max-age={max_age}"}
     resp = requests.post(f"{base}/object/{bucket}/{path}",
-                         headers={**headers, "Content-Type": content_type, "x-upsert": "true"},
+                         headers={**headers, **cache, "Content-Type": content_type, "x-upsert": "true"},
                          data=data, timeout=60)
     resp.raise_for_status()
 

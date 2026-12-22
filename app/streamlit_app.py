@@ -43,6 +43,13 @@ def _fail(what: str, err: Exception) -> None:
     st.caption(type(err).__name__)
 
 
+def train_label(d: pd.DataFrame) -> pd.Series:
+    """The name on the station display. Many lines already include the category: 'RE1', never 'RE RE1'."""
+    has_category = d["line"].str.match(r"[A-Za-z]", na=False)
+    full = (d["train_category"].fillna("") + " " + d["line"].fillna(d["train_number"]).fillna("")).str.strip()
+    return d["line"].where(has_category, full)
+
+
 # ---------- header ----------
 try:
     runs = data.pipeline()
@@ -207,7 +214,7 @@ elif view == "Stations":
     else:
         d["Status"] = d.apply(lambda r: "Cancelled" if r.is_cancelled else (
             "Scheduled" if not r.is_departed else ("Late" if (r.dep_delay_min or 0) >= 6 else "On time")), axis=1)
-        d["Train"] = (d["train_category"].fillna("") + " " + d["line"].fillna(d["train_number"]).fillna("")).str.strip()
+        d["Train"] = train_label(d)
         d["Platform"] = d["planned_platform"].fillna("") + d["platform_changed"].map({True: " (changed)", False: ""}).fillna("")
         show = d[["planned_dep_local", "actual_dep_local", "Train", "Platform", "dep_delay_min", "Status"]]
         st.dataframe(
@@ -232,7 +239,7 @@ elif view == "Next 2 hours":
     if up.empty:
         st.info("No predictions for this window yet. Predictions are made every 10 minutes for trains leaving in the next 2 hours.")
     else:
-        up = up.assign(p_late=(up["p_late"] * 100).round(), Train=(up["train_category"].fillna("") + " " + up["line"].fillna(up["train_number"]).fillna("")).str.strip())
+        up = up.assign(p_late=(up["p_late"] * 100).round(), Train=train_label(up))
         st.dataframe(
             up[["planned_dep_local", "station_name", "Train", "planned_platform", "current_delay_min", "pred_delay_min", "p_late"]],
             hide_index=True, width="stretch", height=520,
