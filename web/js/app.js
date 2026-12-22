@@ -4,7 +4,6 @@ import { initMap, refreshMap, renderPlayer, showAll, showStation, showStations, 
 
 const panel = document.getElementById("panel");
 const $ = (sel, el = panel) => el.querySelector(sel);
-const REPO = "https://github.com/satishkumarnirujogi/db-delay-intelligence";
 const WALK = 5; // minutes to change platforms, used by the connection check
 let refresh = () => {}, failedLoad = false, visit = 0, inApp = false;
 
@@ -113,9 +112,9 @@ function nearMe() {
 
 // ---------- opening page ----------
 function home() {
-  panel.innerHTML = `<header class="sign"><div class="bar"><button data-near>${esc(t("near"))}</button><span class="grow"></span><a href="#/about">${esc(t("about"))}</a><button data-lang lang="${lang === "de" ? "en" : "de"}">${esc(t("other"))}</button></div>
+  panel.innerHTML = `<header class="sign"><div class="bar"><span class="brand">Zugpuls</span><span class="grow"></span><a href="#/about">${esc(t("about"))}</a><button data-lang lang="${lang === "de" ? "en" : "de"}">${esc(t("other"))}</button></div>
     <h1 tabindex="-1">${esc(t("title"))}</h1>
-    <div class="search"><input id="q" type="search" placeholder="${esc(t("ph"))}" aria-label="${esc(t("ph"))}" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="results"><div class="results" id="results" role="listbox" aria-label="${esc(t("results"))}"></div></div></header>
+    <div class="search"><input id="q" type="search" placeholder="${esc(t("ph"))}" aria-label="${esc(t("ph"))}" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="results"><button data-near>${esc(t("near"))}</button><div class="results" id="results" role="listbox" aria-label="${esc(t("results"))}"></div></div></header>
     <div id="stale"></div><div id="body">${skeleton}</div>`;
   $("[data-near]").onclick = nearMe;
   $("[data-lang]").onclick = () => { setLang(lang === "de" ? "en" : "de"); renderPlayer(); route(); };
@@ -296,7 +295,7 @@ function train(key) {
 function about() {
   const v = visit;
   panel.innerHTML = `${sign(t("about"))}<div class="pad prose"><h2>${esc(t("a1h"))}</h2><p>${esc(t("a1"))}</p><h2>${esc(t("a2h"))}</h2><p>${esc(t("a2"))}</p><div id="cal" style="margin-top:12px"></div>
-    <h2>${esc(t("a3h"))}</h2><p>${esc(t("a3"))}</p><h2>${esc(t("a4h"))}</h2><p>${esc(t("a4"))}</p><p><a href="${REPO}" rel="noopener">${esc(t("code"))}</a></p></div>`;
+    <h2>${esc(t("a3h"))}</h2><p>${esc(t("a3"))}</p><h2>${esc(t("a4h"))}</h2><p>${esc(t("a4"))}</p></div>`;
   bindSign(); refresh = () => {};
   loadStations().then((d) => { if (v === visit) $("#cal").innerHTML = `<table><thead><tr><th>${esc(t("aSaid"))}</th><th>${esc(t("aHap"))}</th><th>${esc(t("aN"))}</th></tr></thead><tbody>${d.cal.map(([a, b, n]) => `<tr><td>${a}%</td><td>${b}%</td><td>${n.toLocaleString(lang === "de" ? "de-DE" : "en-GB")}</td></tr>`).join("")}</tbody></table>`; }).catch(() => {});
   showAll();

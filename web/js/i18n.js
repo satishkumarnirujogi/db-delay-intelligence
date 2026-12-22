@@ -31,7 +31,7 @@ const EN = {
   aSaid: "We said", aHap: "Were late", aN: "Trains", a3h: "What it can't do",
   a3: "It only knows direct trains at these 15 stations, about two hours ahead. Dots on the map are estimates on straight lines between stations, not GPS. Days without data were missed by our collector and can't be recovered. For tickets and platform changes, always check DB.",
   a4h: "Sources", a4: "Timetable data: Deutsche Bahn Timetables API (CC BY 4.0). Weather: Open-Meteo. Map: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap. This is an independent project, not affiliated with Deutsche Bahn. Saved trains stay in your browser; the map tiles load from openfreemap.org.",
-  code: "Source code", days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], d2: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], d2: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
 const DE = {
   title: "Ist mein Zug pünktlich?", ph: "Bahnhof, Ziel oder Zug", results: "Ergebnisse", near: "In der Nähe", about: "So funktioniert’s", other: "English",
@@ -66,14 +66,14 @@ const DE = {
   aSaid: "Vorhersage", aHap: "Verspätet", aN: "Züge", a3h: "Was die Seite nicht kann",
   a3: "Sie kennt nur direkte Züge an diesen 15 Bahnhöfen, etwa zwei Stunden im Voraus. Die Punkte auf der Karte sind geschätzt, auf geraden Linien zwischen Bahnhöfen, kein GPS. Tage ohne Daten hat unsere Sammlung verpasst; sie lassen sich nicht nachholen. Für Tickets und Gleiswechsel gilt immer die Auskunft der DB.",
   a4h: "Quellen", a4: "Fahrplandaten: Deutsche Bahn Timetables API (CC BY 4.0). Wetter: Open-Meteo. Karte: OpenFreeMap, © OpenMapTiles, Daten von OpenStreetMap. Unabhängiges Projekt, nicht mit der Deutschen Bahn verbunden. Gemerkte Züge bleiben in deinem Browser; die Kartenkacheln kommen von openfreemap.org.",
-  code: "Quellcode", days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"], d2: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+  days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"], d2: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
 };
 export const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: just not remembered */ } },
 };
 export let lang = store.get("lang", (navigator.language || "en").startsWith("de") ? "de" : "en");
-export function setLang(l) { lang = l; store.set("lang", l); document.documentElement.lang = l; document.title = t("title"); }
+export function setLang(l) { lang = l; store.set("lang", l); document.documentElement.lang = l; document.title = `Zugpuls: ${t("title")}`; }
 export function t(key, vars = {}) {
   const s = (lang === "de" ? DE : EN)[key];
   return typeof s === "string" ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "") : s;
