@@ -1,8 +1,11 @@
 """Builds web/rails.json: the real tracks between our stations, so the site's trains follow the line they run on.
 
-One-off, rerun only when stations or lines change:  python -m webexport.build_rails <folder>
+One-off, rerun only when stations or lines change:
+    python -m webexport.build_rails <folder>          # everything
+    python -m webexport.build_rails <folder> --hops   # keep the lines between our stations; needs no database
 The folder caches the downloads: tracks from OpenStreetMap, stop positions from Trainline (both ODbL). The stop patterns come from today's timetable in the warehouse:
 an ICE that skips every stop between Köln and Frankfurt takes the high-speed line, an IC via Koblenz the Rhine.
+"hops" are the tracks from one stop to the next, for the parts of a long-distance route beyond our stations.
 """
 import csv
 import json
@@ -13,6 +16,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
 
@@ -22,12 +26,14 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from ingestion import loader
+from webexport import track_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 MIRRORS = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"]
 STATIONS = "https://raw.githubusercontent.com/trainline-eu/stations/master/stations.csv"  # ODbL
 LATS = [47.4, 48.6, 49.6, 50.6, 51.6, 52.6, 54.0]
 BOXES = [(a, x, b, y) for a, b in pairwise(LATS) for x, y in ((6.0, 10.3), (10.3, 14.6))]
+BOXES += [(54.0, x, 55.1, y) for x, y in ((6.0, 10.3), (10.3, 14.6))]  # the coast
 CELL = 0.0006  # degrees: tracks closer than about 50 m become one line
 REACH = 350    # metres from a station's point to the tracks that serve it
 
@@ -229,7 +235,49 @@ def main(folder: Path) -> None:
         if count or km > 1.6 * direct:
             print(f"{ours[a]['station_name']} - {ours[b]['station_name']}: {km} km (straight {direct:.0f}), {mins} min, {count} trains, {len(paths[i])} points")
 
-    # The whole main-line network as a backdrop: tracks thinned to a 1 km grid, joined into long lines.
+    finish(net, folder, [encode(p) for p in paths], pairs)
+
+
+def finish(net: Network, folder: Path, paths: list, pairs: dict) -> None:
+    lines, routes = backdrop(net), hops(net, folder)
+    out = {"paths": paths, "pairs": pairs, "net": lines, "hops": routes}
+    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    (ROOT / "web/rails.json").write_text(text, encoding="utf-8")
+    print(len(paths), "paths,", len(lines), "backdrop lines,", len(routes), "hops,", len(text) // 1024, "KB")
+
+
+def hops(net: Network, folder: Path) -> dict[str, list[int]]:
+    """'A|B' -> track, for every two stops in a row in the coming weeks' timetable. Stops outside the downloaded area are left out."""
+    feed = folder / "fv.zip"
+    if not feed.exists():
+        r = requests.get(track_plan.URL, timeout=120)
+        r.raise_for_status()
+        feed.write_bytes(r.content)
+    content, places, wanted = feed.read_bytes(), {}, set()
+    for i in range(0, 42, 3):  # each plan covers three days
+        plan = track_plan.build(content, date.today() + timedelta(days=i), "")
+        for trip in plan["trips"].values():
+            stops = [plan["stops"][s] for s in trip[2::4]]
+            for name, lat, lon, _ in stops:
+                if any(a <= lat <= b and x <= lon <= y for a, x, b, y in BOXES):
+                    places[name] = (lon, lat)
+            wanted |= {tuple(sorted((a[0], b[0]))) for a, b in pairwise(stops) if a[0] != b[0]}
+    net.connect(places)
+    out = {}
+    for a, b in sorted(wanted):
+        if a not in places or b not in places:
+            continue
+        secs, pts = net.hop(a, b)
+        km, direct = sum(metres(p, q) for p, q in pairwise(pts)) / 1000, metres(places[a], places[b]) / 1000
+        if not math.isfinite(secs) or len(pts) < 2 or km > 1.8 * direct + 10:
+            print(f"no track: {a} - {b}, {km:.0f} km for {direct:.0f}")
+            continue
+        out[f"{a}|{b}"] = encode(simplify([places[a], *pts, places[b]], 80))
+    return out
+
+
+def backdrop(net: Network) -> list:
+    """The whole main-line network: tracks thinned to a 1 km grid, joined into long lines."""
     grid = defaultdict(set)
     for _, pts in net.main:
         cells = [(round(x / 0.013), round(y / 0.008)) for x, y in pts]
@@ -255,10 +303,7 @@ def main(folder: Path) -> None:
                 here = step
             if len(run) > 3:
                 lines.append(encode(simplify([where[c] for c in run], 250)))
-    out = {"paths": [encode(p) for p in paths], "pairs": pairs, "net": lines}
-    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
-    (ROOT / "web/rails.json").write_text(text, encoding="utf-8")
-    print(len(paths), "paths,", len(lines), "backdrop lines,", len(text) // 1024, "KB")
+    return lines
 
 
 def alike(p: list, q: list) -> bool:
@@ -273,4 +318,10 @@ def alike(p: list, q: list) -> bool:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    where = Path(sys.argv[1])
+    if "--hops" in sys.argv:
+        download(where)
+        old = json.loads((ROOT / "web/rails.json").read_text(encoding="utf-8"))
+        finish(Network(where), where, old["paths"], old["pairs"])
+    else:
+        main(where)

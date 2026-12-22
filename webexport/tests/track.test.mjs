@@ -54,3 +54,11 @@ test("knows where the train is", () => {
   assert.equal(at(51), "at Ingolstadt Hbf, to Berlin Hbf"); // Nürnberg is skipped today
   assert.equal(at(300), "end Berlin Hbf");
 });
+
+test("a train that ends early no longer goes to the stops it skips", () => {
+  const runs = buildRuns(plan, { d: { a: ["20261222", 0, 0, null, 0, 3, "x", "x"] } }), trip = ours("ICE-500", 10);
+  trip.stops[0].onward = ["Ingolstadt Hbf", "Nürnberg Hbf", "Berlin Hbf"];
+  attach([trip], runs, norm);
+  assert.deepEqual(trip.cut, { to: "Nürnberg Hbf", eva: 2, planned: "Berlin Hbf" });
+  assert.deepEqual(trip.stops[0].onward, ["Ingolstadt Hbf", "Nürnberg Hbf"]);
+});

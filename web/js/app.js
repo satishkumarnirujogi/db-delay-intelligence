@@ -1,6 +1,6 @@
-import { STATIONS, berlinNow, byEva, grade, hhmm, hourRate, live, loadLive, loadStations, loadTrain, loadTrainIndex, norm, now, rateGrade, upcoming } from "./data.js";
+import { STATIONS, berlinNow, byEva, destOf, grade, hhmm, hourRate, live, loadLive, loadStations, loadTrain, loadTrainIndex, norm, now, rateGrade, upcoming } from "./data.js";
 import { esc, lang, setLang, store, t } from "./i18n.js";
-import { whereIs } from "./track.js";
+import { tidy, whereIs } from "./track.js";
 import { initMap, refreshMap, renderPlayer, showAll, showStation, showStations, showTrain } from "./map.js";
 
 const panel = document.getElementById("panel");
@@ -236,7 +236,6 @@ function whereText({ start, at, from, to, end }) {
   const c = at || to || end, m = late(c), age = Math.max(0, Math.round(now() - live.tracked));
   return `<div class="where" aria-live="polite"><p class="lead">${esc(head)}${start || !c.rt ? "" : ` <span class="${grade(m)}">${esc(m >= 1 ? t("minLate", { m }) : t("ontime"))}</span>`}</p>${sub ? `<p>${esc(sub)}</p>` : ""}<p class="small muted"><i class="pulse"></i>${esc(t("wLive", { ago: age < 90 ? t("agoS", { s: age }) : t("ago", { m: Math.round(age / 60) }) }))}</p></div>`;
 }
-const tidy = (name) => name.replace(/\(S\)| Gl\.[\d-]+$/g, "");
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 
 function train(key) {
@@ -253,8 +252,7 @@ function train(key) {
     if (name) { $("h1").textContent = name; save.n = name === fallback ? name : `${name} (${key.split("-").pop()})`; }
     if (!trip) { $("#sub").textContent = t("noRun"); $("#run").innerHTML = ""; }
     else {
-      const dest = trip.stops.findLast((s) => s.onward.length)?.onward.at(-1) || byEva.get(trip.stops.at(-1).eva).name;
-      $("#sub").textContent = t("to", { d: dest });
+      $("#sub").textContent = trip.cut ? t("cut", { d: trip.cut.to, p: trip.cut.planned }) : t("to", { d: destOf(trip) || byEva.get(trip.stops.at(-1).eva).name });
       const spot = trip.run && whereIs(trip.run, now());
       // Every stop when we have them, otherwise only the ones at our stations. Platform and risk exist only at ours.
       const all = trip.run ? trip.run.calls.map((c) => ({ plat: null, newPlat: null, risk: null, ...trip.stops.find((s) => s.eva === c.eva), name: c.name, eva: c.eva, pa: c.pa, aa: c.aa, pd: c.last ? null : c.pd, ad: c.ad, canc: c.canc, rt: c.rt, call: c })) : trip.stops;
@@ -269,7 +267,7 @@ function train(key) {
       const more = $("[data-earlier]");
       if (more) more.onclick = () => { earlier = true; drawRun(); $("#run .line")?.focus(); };
     }
-    const sig = trip ? `t${trip.stops[0].pd}` : `h${!!hist}`;
+    const sig = trip ? `t${trip.stops[0].pd}${!!trip.run}` : `h${!!hist}`;
     if (shown !== sig) { shown = sig; showTrain(trip, hist ? Object.keys(hist.s).map(Number) : []); }
   };
 

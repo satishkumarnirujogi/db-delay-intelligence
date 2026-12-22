@@ -1,5 +1,5 @@
 /* global maplibregl */
-import { STATIONS, byEva, grade, hourRate, legs, live, loadRails, marks, now, pointAt, progress, rateGrade, trackFor } from "./data.js";
+import { STATIONS, byEva, destOf, grade, hourRate, legs, live, loadRails, marks, now, pointAt, progress, rateGrade, trackOf } from "./data.js";
 import { esc, t } from "./i18n.js";
 
 const GERMANY = [[5.9, 47.6], [14.6, 54.1]];
@@ -108,7 +108,7 @@ function layers() {
 }
 
 export function refreshMap() { // new live data
-  segs = live.trips.flatMap((trip) => legs(trip).map((leg) => { const track = trackFor(leg[0], leg[1], leg[5]); return { trip, leg, track, ms: marks(leg, track) }; }));
+  segs = live.trips.flatMap((trip) => legs(trip).flatMap((leg) => { const track = trackOf(leg); return track ? [{ trip, leg, track, ms: marks(leg, track) }] : []; }));
   if (!map) return;
   const paint = (p, evas) => {
     const r = hourRate(evas);
@@ -127,7 +127,7 @@ const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometr
 function drawRails() {
   if (!ready || !rails) return;
   map.getSource("net")?.setData(shape("MultiLineString", rails.net));
-  map.getSource("lines")?.setData(shape("MultiLineString", rails.paths.map((p) => p.pts)));
+  map.getSource("lines")?.setData(shape("MultiLineString", [...rails.paths.map((p) => p.pts), ...rails.hops.values()]));
 }
 function draw() {
   if (!ready) return;
@@ -137,7 +137,7 @@ function draw() {
     const { share, late } = progress(ms, at);
     features.push({
       type: "Feature", geometry: { type: "Point", coordinates: pointAt(track, share) },
-      properties: { key: trip.key, label: trip.label, dest: trip.stops.findLast((s) => s.onward.length)?.onward.at(-1) || "", late: late ?? "", colour: colour(late), on: trip === selected, dim: !!selected && trip !== selected },
+      properties: { key: trip.key, label: trip.label, dest: destOf(trip), late: late ?? "", colour: colour(late), on: trip === selected, dim: !!selected && trip !== selected },
     });
   }
   map.getSource("trains")?.setData({ type: "FeatureCollection", features });
@@ -145,9 +145,9 @@ function draw() {
 
 function drawRoute() {
   if (!ready) return;
-  const ls = selected ? legs(selected) : [];
-  map.getSource("route")?.setData({ type: "FeatureCollection", features: ls.map(([a, b, , , , stops]) => shape("LineString", trackFor(a, b, stops).pts)) });
-  map.getSource("calls")?.setData({ type: "FeatureCollection", features: ls.flatMap((l) => l[6] || []).map((c) => shape("Point", [c.lon, c.lat])) });
+  const ls = (selected ? legs(selected) : []).map((l) => [l, trackOf(l)]).filter(([, track]) => track);
+  map.getSource("route")?.setData({ type: "FeatureCollection", features: ls.map(([, track]) => shape("LineString", track.pts)) });
+  map.getSource("calls")?.setData({ type: "FeatureCollection", features: ls.flatMap(([l]) => [...(l[6] || []), ...(l[7] || [])]).filter((c) => !c.eva && !c.canc).map((c) => shape("Point", [c.lon, c.lat])) });
 }
 
 let drawn = 0;
@@ -174,14 +174,15 @@ export function showStations(evas) {
   if (map && evas.length) fit(evas);
 }
 export function showTrain(trip, evas) {
-  const on = trip ? [...new Set(legs(trip).flatMap(([a, b]) => [a, b]).concat(trip.stops.map((s) => s.eva)))] : evas;
+  const ls = trip ? legs(trip) : [], on = trip ? [...new Set(ls.flatMap(([a, b]) => [a, b]).concat(trip.stops.map((s) => s.eva)))].filter(Boolean) : evas;
   select(trip, new Set(on));
-  if (map && on.length) fit(on);
+  if (map && on.length) fit(on, ls.filter((l) => l[7] && trackOf(l)).flatMap((l) => l[7]));
 }
-function fit(evas) {
+function fit(evas, more = []) {
   const b = new maplibregl.LngLatBounds();
   for (const e of evas) b.extend([byEva.get(e).lon, byEva.get(e).lat]);
-  map.fitBounds(b, move({ padding: pad(), maxZoom: evas.length > 1 ? 9.5 : 7.6 }));
+  for (const c of more) b.extend([c.lon, c.lat]);
+  map.fitBounds(b, move({ padding: pad(), maxZoom: evas.length + more.length > 1 ? 9.5 : 7.6 }));
 }
 function select(trip, evas) {
   selected = trip; picked = evas;

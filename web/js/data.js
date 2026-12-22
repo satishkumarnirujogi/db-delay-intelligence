@@ -58,10 +58,17 @@ function assemble(d) {
   });
   if (track && track.t > d.loaded) attach(trips, buildRuns(plan, track), norm);
   const deps = [];
-  for (const trip of trips) for (const st of trip.stops) if (st.pd) deps.push({ trip, st, dest: st.onward.at(-1) || "", late: Math.round((st.ad - st.pd) / 60) });
+  for (const trip of trips) for (const st of trip.stops) {
+    if (!st.pd) continue;
+    const ends = trip.cut && trip.cut.eva === st.eva; // it arrives here but goes no further
+    deps.push({ trip, st: ends ? { ...st, canc: true } : st, dest: ends ? trip.cut.planned : st.canc ? st.onward.at(-1) || "" : destOf(trip, st), late: Math.round((st.ad - st.pd) / 60) });
+  }
   deps.sort((a, b) => a.st.ad - b.st.ad);
   live = { t: d.t, loaded: d.loaded, hour: d.hour, trips, deps, tracked: track?.t ?? null };
 }
+
+/** Where the train is going today, which can be short of its planned destination. */
+export const destOf = (trip, st = trip.stops.findLast((s) => s.onward.length)) => trip.cut?.to || st?.onward.at(-1) || "";
 
 const cache = {};
 const once = (key, load) => (cache[key] ??= load().catch((e) => { delete cache[key]; throw e; }));
@@ -99,10 +106,14 @@ export function berlinNow() {
 }
 
 // The legs a train travels between tracked stations: [from, to, leaves, arrives, minutes late, stops in between]
+// Beyond our stations, tracked trains go stop by stop; those legs carry the planned stops they pass as an 8th item.
 export function legs(trip) {
   if (trip.run) {
-    const calls = trip.run.calls.filter((c) => !c.canc), ours = calls.filter((c) => c.eva), late = (c) => (c.rt ? Math.round((c.ad - c.pd) / 60) : null);
-    return ours.slice(1).map((b, i) => { const a = ours[i], mid = calls.slice(calls.indexOf(a) + 1, calls.indexOf(b)); return [a.eva, b.eva, a.ad, b.aa, late(a), mid.map((c) => c.name), mid]; }).filter((l) => l[3] > l[2]);
+    const plan = trip.run.calls, calls = plan.filter((c) => !c.canc), ours = calls.filter((c) => c.eva), late = (c) => (c.rt ? Math.round((c.ad - c.pd) / 60) : null);
+    const first = ours.length ? calls.indexOf(ours[0]) : calls.length, last = ours.length ? calls.indexOf(ours.at(-1)) : 0;
+    const main = ours.slice(1).map((b, i) => { const a = ours[i], mid = calls.slice(calls.indexOf(a) + 1, calls.indexOf(b)); return [a.eva, b.eva, a.ad, b.aa, late(a), mid.map((c) => c.name), mid]; });
+    const rest = calls.slice(1).flatMap((b, i) => { const a = calls[i]; return i < first || i >= last ? [[a.eva, b.eva, a.ad, b.aa, late(a), [], [], plan.slice(plan.indexOf(a), plan.indexOf(b) + 1)]] : []; });
+    return [...main, ...rest].filter((l) => l[3] > l[2]);
   }
   const run = trip.stops.filter((s) => !s.canc), out = [];
   for (let i = 0; i < run.length - 1; i++) {
@@ -126,7 +137,7 @@ export async function loadRails() {
   if (!r.ok) throw new Error(`rails.json: ${r.status}`);
   const d = await r.json();
   const decode = (v) => { const pts = []; let x = 0, y = 0; for (let i = 0; i < v.length; i += 2) pts.push([(x += v[i]) / 1e4, (y += v[i + 1]) / 1e4]); return pts; };
-  rails = { pairs: d.pairs, paths: d.paths.map((v) => measured(decode(v))), net: d.net.map(decode) };
+  rails = { pairs: d.pairs, paths: d.paths.map((v) => measured(decode(v))), net: d.net.map(decode), hops: new Map(Object.entries(d.hops || {}).map(([k, v]) => [k, decode(v)])) };
   return rails;
 }
 function measured(pts) { // distance from the start at every point, so a train can be placed along the line
@@ -145,6 +156,18 @@ export function trackFor(a, b, stops) {
   const mine = stops.map(norm), score = ([, ...names]) => names.filter((s) => mine.includes(norm(s))).length;
   const best = options.reduce((x, y) => (score(y) > score(x) ? y : x));
   return { ...rails.paths[best[0]], flip };
+}
+/** The track of a leg, or null where we have none (abroad, or a new line): better no dot than one off the rails. */
+export function trackOf(leg) {
+  const stops = leg[7];
+  if (!stops) return trackFor(leg[0], leg[1], leg[5]);
+  const pts = [];
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1].name, b = stops[i].name, there = rails?.hops.get(`${a}|${b}`), back = there ? null : rails?.hops.get(`${b}|${a}`);
+    if (!there && !back) return null;
+    pts.push(...(there || back.toReversed()));
+  }
+  return { ...measured(pts), flip: false };
 }
 // Where a stop lies along the track, as a share of its length. Null if the track doesn't pass it.
 function shareOf({ pts, at, flip }, { lon, lat }) {

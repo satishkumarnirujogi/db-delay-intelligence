@@ -2,6 +2,7 @@
 // plan.json (webexport/track_plan.py) holds the timetable, track.json (supabase/functions/track) the current delays.
 // The feed knows no train numbers, so a train is recognised by where and when it is due at our stations.
 const FAST = /^(ICE|IC|EC|ECE|RJ|RJX|FLX|NJ|EN|ES|EST|TGV|THA|WB|D)-/;
+export const tidy = (name) => name.replace(/\(S\)| Gl\. ?[\d-]+$/g, "");
 export const MAX_AGE = 600; // seconds: older delays than this are not "live"
 
 /** Every planned run with its current delay at each stop. Runs without live data are left out. */
@@ -49,6 +50,12 @@ export function attach(trips, runs, norm) {
       s.rt = true;
       s.canc ||= c.canc;
     }
+    // Stops it skips today are no longer destinations, and it may end early.
+    const calls = trip.run.calls, end = calls.findLast((c) => !c.canc);
+    if (!end) continue;
+    const gone = new Set(calls.filter((c) => c.canc).map((c) => norm(tidy(c.name))));
+    for (const s of trip.stops) if (!s.canc) s.onward = s.onward.filter((x) => !gone.has(norm(x)));
+    if (end !== calls.at(-1)) trip.cut = { to: tidy(end.name), eva: end.eva, planned: tidy(calls.at(-1).name) };
   }
 }
 

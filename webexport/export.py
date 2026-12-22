@@ -17,6 +17,7 @@ BERLIN = ZoneInfo("Europe/Berlin")
 BUCKET = "site"
 SHARDS = 64
 HISTORY_DAYS = 30
+LONG_DISTANCE = {"ICE", "IC", "EC", "ECE", "RJ", "RJX", "FLX", "NJ", "EN", "ES", "EST", "TGV", "THA", "WB", "D"}  # as FAST in web/js/track.js
 MIN_DAYS = 3  # a train seen on fewer days has no meaningful history
 ALIASES = {"München Hbf Gl.5-10": "München Hbf"}
 
@@ -111,7 +112,9 @@ def build_live(conn, now: int) -> dict:
         paths = [(s["route_ppth"] or "").split("|") if s["pd"] and s["route_ppth"] else [] for s in stops]
         leg = None if last["is_cancelled"] else next_leg(last, paths[-1], names, usual[key, last["eva"]])
         ends = max(last["ad"] or 0, last["aa"] or 0, leg[1] if leg else 0)
-        if ends < now - 20 * 60:
+        # The live tracker follows long-distance trains beyond our last station, so keep them while they may still run.
+        beyond = first["train_category"] in LONG_DISTANCE and len(paths[-1]) > 0
+        if ends < now - (6 * 3600 if beyond else 20 * 60):
             continue
         route = next((p for p in paths if p), [])
         out.append({
