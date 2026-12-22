@@ -50,3 +50,6 @@ jobs:
 
       - name: pytest (parser + live loader/housekeeping tests on the CI database)
         run: pytest -q
+
+      - name: Live tracking (feed reader, train matching)
+        run: node --test webexport/tests/track.test.mjs

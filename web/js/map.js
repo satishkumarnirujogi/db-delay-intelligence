@@ -1,5 +1,5 @@
 /* global maplibregl */
-import { STATIONS, byEva, grade, hourRate, legs, live, loadRails, now, pointAt, rateGrade, trackFor } from "./data.js";
+import { STATIONS, byEva, grade, hourRate, legs, live, loadRails, marks, now, pointAt, progress, rateGrade, trackFor } from "./data.js";
 import { esc, t } from "./i18n.js";
 
 const GERMANY = [[5.9, 47.6], [14.6, 54.1]];
@@ -91,6 +91,8 @@ function layers() {
   map.addSource("route", { type: "geojson", data: empty });
   map.addSource("trains", { type: "geojson", data: empty });
   map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": dark.matches ? "#a9b8ff" : "#1c2f8a", "line-width": 4 } });
+  map.addSource("calls", { type: "geojson", data: empty });
+  map.addLayer({ id: "calls", type: "circle", source: "calls", paint: { "circle-radius": 3.5, "circle-color": dark.matches ? "#11152a" : "#ffffff", "circle-stroke-width": 2, "circle-stroke-color": dark.matches ? "#a9b8ff" : "#1c2f8a" } });
   map.addLayer({
     id: "trains", type: "circle", source: "trains",
     paint: {
@@ -106,7 +108,7 @@ function layers() {
 }
 
 export function refreshMap() { // new live data
-  segs = live.trips.flatMap((trip) => legs(trip).map((leg) => ({ trip, leg, track: trackFor(leg[0], leg[1], leg[5]) })));
+  segs = live.trips.flatMap((trip) => legs(trip).map((leg) => { const track = trackFor(leg[0], leg[1], leg[5]); return { trip, leg, track, ms: marks(leg, track) }; }));
   if (!map) return;
   const paint = (p, evas) => {
     const r = hourRate(evas);
@@ -130,10 +132,11 @@ function drawRails() {
 function draw() {
   if (!ready) return;
   const at = now() + offset, features = [];
-  for (const { trip, track, leg: [, , dep, arr, late] } of segs) {
+  for (const { trip, track, ms, leg: [, , dep, arr] } of segs) {
     if (at < dep || at > arr) continue;
+    const { share, late } = progress(ms, at);
     features.push({
-      type: "Feature", geometry: { type: "Point", coordinates: pointAt(track, (at - dep) / (arr - dep)) },
+      type: "Feature", geometry: { type: "Point", coordinates: pointAt(track, share) },
       properties: { key: trip.key, label: trip.label, dest: trip.stops.findLast((s) => s.onward.length)?.onward.at(-1) || "", late: late ?? "", colour: colour(late), on: trip === selected, dim: !!selected && trip !== selected },
     });
   }
@@ -144,6 +147,7 @@ function drawRoute() {
   if (!ready) return;
   const ls = selected ? legs(selected) : [];
   map.getSource("route")?.setData({ type: "FeatureCollection", features: ls.map(([a, b, , , , stops]) => shape("LineString", trackFor(a, b, stops).pts)) });
+  map.getSource("calls")?.setData({ type: "FeatureCollection", features: ls.flatMap((l) => l[6] || []).map((c) => shape("Point", [c.lon, c.lat])) });
 }
 
 let drawn = 0;

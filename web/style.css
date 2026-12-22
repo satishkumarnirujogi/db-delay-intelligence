@@ -109,6 +109,11 @@ section.block {padding-top: 20px;}
 .line li {position: relative; display: grid; grid-template-columns: 56px 1fr auto; gap: 2px 34px; padding: 8px 0 14px;}
 .line li::before {content: ""; position: absolute; left: 65px; top: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--bg); border: 3px solid var(--link); z-index: 1;}
 .line li:not(:last-child)::after {content: ""; position: absolute; left: 71px; top: 22px; bottom: -10px; width: 3px; background: var(--line);}
+.where {padding: 18px 20px 4px;} .where p {margin: 0 0 4px;}
+.pulse {display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ok-dot); animation: pulse 2s ease-in-out infinite;}
+@keyframes pulse {50% {opacity: .3;}}
+.line li.here::before {box-shadow: 0 0 0 5px color-mix(in srgb, var(--link) 25%, transparent);}
+.line li.moving::after {background: linear-gradient(var(--link) calc(var(--way) * 100%), var(--line) 0) !important;}
 .line li.past::before {background: var(--link);} .line li.past::after {background: var(--link) !important;}
 .days {display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin: 14px 0 6px;}
 .days i {height: 28px; border-radius: 2px; background: var(--line);}

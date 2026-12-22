@@ -1,5 +1,6 @@
 import { STATIONS, berlinNow, byEva, grade, hhmm, hourRate, live, loadLive, loadStations, loadTrain, loadTrainIndex, norm, now, rateGrade, upcoming } from "./data.js";
 import { esc, lang, setLang, store, t } from "./i18n.js";
+import { whereIs } from "./track.js";
 import { initMap, refreshMap, renderPlayer, showAll, showStation, showStations, showTrain } from "./map.js";
 
 const panel = document.getElementById("panel");
@@ -225,14 +226,22 @@ function to(name) {
 
 // ---------- train ----------
 const pickTrip = (key) => { // the run that matters now: the first one that hasn't finished
-  const runs = live.trips.filter((x) => x.key === key), end = (x) => Math.max(x.next?.[1] ?? 0, ...x.stops.map((s) => Math.max(s.ad || 0, s.aa || 0)));
+  const runs = live.trips.filter((x) => x.key === key), end = (x) => Math.max(x.next?.[1] ?? 0, x.run?.calls.at(-1).aa ?? 0, ...x.stops.map((s) => Math.max(s.ad || 0, s.aa || 0)));
   return runs.filter((x) => end(x) > now()).sort((a, b) => end(a) - end(b))[0] || null;
 };
+function whereText({ start, at, from, to, end }) {
+  const mins = (s) => Math.max(1, Math.round((s - now()) / 60)), late = (c) => Math.round((c.aa - c.pa) / 60);
+  const head = start ? t("wStart", { s: tidy(start.name), m: mins(start.ad) }) : at ? t("wAt", { s: tidy(at.name) }) : from ? t("wNext", { s: tidy(to.name), m: mins(to.aa) }) : t("wEnd", { s: tidy(end.name), h: hhmm(end.aa) });
+  const sub = start ? "" : at ? t("wLeaves", { h: hhmm(at.ad) }) : from ? t("wLeft", { s: tidy(from.name), m: Math.max(0, Math.round((now() - from.ad) / 60)) }) : "";
+  const c = at || to || end, m = late(c), age = Math.max(0, Math.round(now() - live.tracked));
+  return `<div class="where" aria-live="polite"><p class="lead">${esc(head)}${start || !c.rt ? "" : ` <span class="${grade(m)}">${esc(m >= 1 ? t("minLate", { m }) : t("ontime"))}</span>`}</p>${sub ? `<p>${esc(sub)}</p>` : ""}<p class="small muted"><i class="pulse"></i>${esc(t("wLive", { ago: age < 90 ? t("agoS", { s: age }) : t("ago", { m: Math.round(age / 60) }) }))}</p></div>`;
+}
+const tidy = (name) => name.replace(/\(S\)| Gl\.[\d-]+$/g, "");
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 
 function train(key) {
   const v = visit;
-  let hist, at = null, minutes = 15, shown;
+  let hist, at = null, minutes = 15, shown, earlier = false;
   const fallback = key.replace("-", " ");
   const save = { h: `#/train/${encodeURIComponent(key)}`, n: fallback };
   panel.innerHTML = `${sign(fallback, "&nbsp;", save)}<div id="run"></div><div id="hist">${skeleton}</div>`;
@@ -246,12 +255,19 @@ function train(key) {
     else {
       const dest = trip.stops.findLast((s) => s.onward.length)?.onward.at(-1) || byEva.get(trip.stops.at(-1).eva).name;
       $("#sub").textContent = t("to", { d: dest });
-      $("#run").innerHTML = `<ol class="line">${trip.stops.map((s) => {
+      const spot = trip.run && whereIs(trip.run, now());
+      // Every stop when we have them, otherwise only the ones at our stations. Platform and risk exist only at ours.
+      const all = trip.run ? trip.run.calls.map((c) => ({ plat: null, newPlat: null, risk: null, ...trip.stops.find((s) => s.eva === c.eva), name: c.name, eva: c.eva, pa: c.pa, aa: c.aa, pd: c.last ? null : c.pd, ad: c.ad, canc: c.canc, rt: c.rt, call: c })) : trip.stops;
+      const next = spot ? all.findIndex((s) => s.call === (spot.at || spot.to || spot.end)) : 0, hide = earlier ? 0 : Math.max(0, next - 2);
+      $("#run").innerHTML = `${spot ? whereText(spot) : ""}${hide ? `<button class="text pad" data-earlier>${esc(t(hide === 1 ? "earlier1" : "earlier", { n: hide }))}</button>` : ""}<ol class="line">${all.slice(hide).map((s) => {
         const leaving = !!s.pd, plan = leaving ? s.pd : s.pa, act = leaving ? s.ad : s.aa, late = Math.round((act - plan) / 60);
         const [cls, text] = state({ st: { ...s, ad: act }, late }), moved = s.rt && late >= 1 && !s.canc;
         const risk = !s.canc && act > now() && s.risk !== null && late < 6 && leaving ? `<span class="risk" style="grid-column:2/-1">${s.risk >= 25 ? `<span class="meter"><i style="width:${s.risk}%"></i></span>${esc(t("risk", { p: s.risk }))}` : esc(t("riskLow"))}</span>` : "";
-        return `<li class="${act < now() && !s.canc ? "past" : ""} ${s.canc ? "cancel" : ""}"><span class="time num">${moved ? `<s>${hhmm(plan)}</s>` : ""}${hhmm(moved ? act : plan)}</span><a class="dest" href="#/station/${s.eva}">${esc(byEva.get(s.eva).name)}</a><span class="state ${cls}">${esc(text)}<small>${s.newPlat ? `<strong class="late">${esc(t("platNew", { p: s.newPlat }))}</strong>` : s.plat ? esc(t("plat", { p: s.plat })) : ""}</small></span>${risk}</li>`;
-      }).join("")}${trip.next ? `<li><span class="time num muted">${hhmm(trip.next[1])}</span><a class="dest" href="#/station/${trip.next[0]}">${esc(byEva.get(trip.next[0]).name)}</a><span class="state"><small>${esc(t("expected"))}</small></span></li>` : ""}</ol>`;
+        const here = spot && (s.call === spot.at ? "here" : spot.from && s.call === spot.from ? "moving" : "");
+        return `<li class="${act < now() && !s.canc ? "past" : ""} ${s.canc ? "cancel" : ""} ${here || ""}"${here === "moving" ? ` style="--way:${Math.min(1, Math.max(0, (now() - s.ad) / (spot.to.aa - s.ad || 1))).toFixed(2)}"` : ""}><span class="time num">${moved ? `<s>${hhmm(plan)}</s>` : ""}${hhmm(moved ? act : plan)}</span>${s.eva ? `<a class="dest" href="#/station/${s.eva}">${esc(byEva.get(s.eva).name)}</a>` : `<span class="dest">${esc(tidy(s.name))}</span>`}<span class="state ${cls}">${esc(text)}<small>${s.newPlat ? `<strong class="late">${esc(t("platNew", { p: s.newPlat }))}</strong>` : s.plat ? esc(t("plat", { p: s.plat })) : ""}</small></span>${risk}</li>`;
+      }).join("")}${trip.next && !trip.run ? `<li><span class="time num muted">${hhmm(trip.next[1])}</span><a class="dest" href="#/station/${trip.next[0]}">${esc(byEva.get(trip.next[0]).name)}</a><span class="state"><small>${esc(t("expected"))}</small></span></li>` : ""}</ol>`;
+      const more = $("[data-earlier]");
+      if (more) more.onclick = () => { earlier = true; drawRun(); $("#run .line")?.focus(); };
     }
     const sig = trip ? `t${trip.stops[0].pd}` : `h${!!hist}`;
     if (shown !== sig) { shown = sig; showTrain(trip, hist ? Object.keys(hist.s).map(Number) : []); }
@@ -322,7 +338,7 @@ async function update() {
 panel.addEventListener("click", (e) => { if (e.target.closest("[data-retry]")) { update(); route(); } });
 addEventListener("hashchange", () => { inApp = true; route(); if (innerWidth <= 820) scrollTo({ top: 0 }); $("h1")?.focus({ preventScroll: true }); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
-setInterval(() => { if (!document.hidden) update(); }, 60000);
+setInterval(() => { if (!document.hidden) update(); }, 30000);
 
 setLang(lang);
 initMap(go);

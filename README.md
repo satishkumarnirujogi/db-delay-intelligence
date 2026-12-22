@@ -66,4 +66,5 @@ The dashboard reads `APP_PG_*` from `.env` locally, or a `[db]` table in Streaml
 Code: [MIT](LICENSE). Timetable data: Deutsche Bahn Timetables API, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Map: [OpenFreeMap](https://openfreemap.org/), © OpenMapTiles, data from OpenStreetMap. `web/rails.json` is derived from
 [OpenStreetMap](https://www.openstreetmap.org/copyright) tracks and [Trainline](https://github.com/trainline-eu/stations) station positions, available under the ODbL.
+Live long-distance delays: [gtfs.de](https://gtfs.de/en/realtime/) and DELFI e.V., CC BY-SA 4.0; `plan.json` and `track.json` are derived from it under the same licence.
 Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Not affiliated with Deutsche Bahn.

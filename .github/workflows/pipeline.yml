@@ -61,3 +61,7 @@ jobs:
       # last on purpose: if this fails, everything above is already saved
       - name: Update the website data
         run: python -m webexport.export live
+
+      - name: Timetable for live tracking (only when it changed)
+        continue-on-error: true       # an extra: without it the site shows the data from above
+        run: python -m webexport.track_plan

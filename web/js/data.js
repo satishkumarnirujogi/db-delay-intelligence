@@ -1,4 +1,6 @@
 // Everything the site knows comes from static JSON files (webexport/export.py). No database, no API key.
+import { MAX_AGE, attach, buildRuns } from "./track.js";
+
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const BASE = LOCAL ? "data/" : "https://cfictjtkdxezatyznkcp.supabase.co/storage/v1/object/public/site/";
 
@@ -20,6 +22,7 @@ export const norm = (s) => s.toLowerCase().replace(/ß/g, "ss").replace(/ae/g, "
 
 const S = { EVA: 0, PA: 1, AA: 2, PD: 3, AD: 4, PLAT: 5, NEWPLAT: 6, CANC: 7, RT: 8, PRED: 9, RISK: 10, LEFT: 11 };
 export let live = null;
+let raw = null, plan = null, track = null;
 
 async function getJSON(path, bust = "") {
   const r = await fetch(BASE + path + bust);
@@ -28,8 +31,24 @@ async function getJSON(path, bust = "") {
 }
 
 export async function loadLive() {
-  const d = await getJSON("live.json", `?m=${Math.floor(Date.now() / 60000)}`);
-  if (live && d.t === live.t) return false;
+  const [d, moved] = await Promise.all([getJSON("live.json", `?m=${Math.floor(Date.now() / 60000)}`), loadTrack()]);
+  if (raw && d.t === raw.t && !moved) return false;
+  raw = d;
+  assemble(d);
+  return true;
+}
+// An extra: without it the site still works, trains are then placed between our stations only.
+async function loadTrack() {
+  const before = track;
+  try {
+    const next = await getJSON("track.json", `?m=${Math.floor(Date.now() / 30000)}`);
+    if (plan?.v !== next.v) plan = await getJSON("plan.json", `?v=${encodeURIComponent(next.v)}`);
+    track = plan.v === next.v ? next : null;
+  } catch { /* keep the last one until it is too old */ }
+  if (track && now() - track.t > MAX_AGE) track = null;
+  return track?.t !== before?.t;
+}
+function assemble(d) {
   const trips = d.trips.map((raw, i) => {
     const stops = raw.s.map((a) => ({
       eva: a[S.EVA], pa: a[S.PA], aa: a[S.AA], pd: a[S.PD], ad: a[S.AD], plat: a[S.PLAT], newPlat: a[S.NEWPLAT],
@@ -37,11 +56,11 @@ export async function loadLive() {
     }));
     return { id: i, key: raw.k, label: raw.l, stops, next: raw.x || null };
   });
+  if (track && track.t > d.loaded) attach(trips, buildRuns(plan, track), norm);
   const deps = [];
   for (const trip of trips) for (const st of trip.stops) if (st.pd) deps.push({ trip, st, dest: st.onward.at(-1) || "", late: Math.round((st.ad - st.pd) / 60) });
   deps.sort((a, b) => a.st.ad - b.st.ad);
-  live = { t: d.t, loaded: d.loaded, hour: d.hour, trips, deps };
-  return true;
+  live = { t: d.t, loaded: d.loaded, hour: d.hour, trips, deps, tracked: track?.t ?? null };
 }
 
 const cache = {};
@@ -81,6 +100,10 @@ export function berlinNow() {
 
 // The legs a train travels between tracked stations: [from, to, leaves, arrives, minutes late, stops in between]
 export function legs(trip) {
+  if (trip.run) {
+    const calls = trip.run.calls.filter((c) => !c.canc), ours = calls.filter((c) => c.eva), late = (c) => (c.rt ? Math.round((c.ad - c.pd) / 60) : null);
+    return ours.slice(1).map((b, i) => { const a = ours[i], mid = calls.slice(calls.indexOf(a) + 1, calls.indexOf(b)); return [a.eva, b.eva, a.ad, b.aa, late(a), mid.map((c) => c.name), mid]; }).filter((l) => l[3] > l[2]);
+  }
   const run = trip.stops.filter((s) => !s.canc), out = [];
   for (let i = 0; i < run.length - 1; i++) {
     const a = run[i], b = run[i + 1], arr = b.aa || b.ad;
@@ -119,9 +142,37 @@ export function trackFor(a, b, stops) {
   const flip = a > b, options = rails?.pairs[flip ? `${b}-${a}` : `${a}-${b}`];
   const A = byEva.get(a), B = byEva.get(b);
   if (!options) return { ...measured([[A.lon, A.lat], [B.lon, B.lat]]), flip: false };
-  const score = ([, ...names]) => stops.filter((s) => names.includes(s)).length;
+  const mine = stops.map(norm), score = ([, ...names]) => names.filter((s) => mine.includes(norm(s))).length;
   const best = options.reduce((x, y) => (score(y) > score(x) ? y : x));
   return { ...rails.paths[best[0]], flip };
+}
+// Where a stop lies along the track, as a share of its length. Null if the track doesn't pass it.
+function shareOf({ pts, at, flip }, { lon, lat }) {
+  const k = Math.cos((lat * Math.PI) / 180);
+  let best = 0.03, where = null; // degrees, about 3 km
+  for (let i = 1; i < pts.length; i++) {
+    const ax = (pts[i - 1][0] - lon) * k, ay = pts[i - 1][1] - lat, dx = (pts[i][0] - pts[i - 1][0]) * k, dy = pts[i][1] - pts[i - 1][1];
+    const f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))), off = Math.hypot(ax + f * dx, ay + f * dy);
+    if (off < best) { best = off; where = (at[i - 1] + f * (at[i] - at[i - 1])) / at.at(-1); }
+  }
+  return where === null ? null : flip ? 1 - where : where;
+}
+// [time, share of the way, minutes late] for every moment we know where the train is on this leg.
+export function marks([, , dep, arr, late, , calls = []], track) {
+  const out = [[dep, 0, late]];
+  for (const c of calls) {
+    const share = shareOf(track, c);
+    if (share === null || share <= out.at(-1)[1] || share >= 1) continue;
+    out.push([c.aa, share, c.rt ? Math.round((c.aa - c.pa) / 60) : null], [c.ad, share, c.rt ? Math.round((c.ad - c.pd) / 60) : null]);
+  }
+  out.push([arr, 1, late]);
+  return out;
+}
+export function progress(ms, time) {
+  let i = 0;
+  while (i < ms.length - 2 && ms[i + 1][0] <= time) i++;
+  const [t0, s0, late] = ms[i], [t1, s1] = ms[i + 1];
+  return { share: t1 > t0 ? s0 + (s1 - s0) * Math.max(0, Math.min(1, (time - t0) / (t1 - t0))) : s1, late };
 }
 export function pointAt({ pts, at, flip }, share) {
   const d = (flip ? 1 - share : share) * at.at(-1);
